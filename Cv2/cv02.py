@@ -1,128 +1,214 @@
 #!/usr/bin/env python3
+
 import os
+from rich.console import Console
+from rich.table import Table
+from flask import Flask, request, jsonify
 
-class Bottle:
+LAST_ID = 0
 
-    def __init__(self, name, volume, content_type, manufacturer, proof, price):
-        self._name = name
+class Bottle():
+    def __init__(self, name, volume, content_type, vendor, proof):
+
+        global LAST_ID 
+        LAST_ID += 1 
+        self._id = LAST_ID
+
+        self._name = name[:10]
         self._volume = volume
-        self._content_type = content_type
-        self._manufacturer = manufacturer
+        self._type = content_type[:8]
+        self._vendor = vendor[:10]
         self._proof = proof
-        self._price = price
+
+    def serialize(self):
+        return {
+            "id": self._id,
+            "name": self._name,
+            "volume": self._volume,
+            "type": self._type,
+            "vendor": self._vendor,
+            "proof": self._proof
+        }
 
     def to_string(self):
-        return (f"|{self._name:^12}|{str(self._volume) + 'l':^4}|"
-                f"{self._content_type:^8}|{self._manufacturer:^14}|"
-                f"{str(self._proof) + '%':^5}|{str(self._price) + '€':^5}|")
+        return "| {:10} | {:6} | {:8} | {:10} | {:5} |".format(self._name,
+                                                   self._volume,
+                                                   self._type,
+                                                   self._vendor,
+                                                   self._proof
+                                                  )
 
+    def to_list(self):
+        return [self._name,
+                str(self._volume),
+                self._type,
+                self._vendor,
+                str(self._proof)]                                                
 
-class BottleShelf:
-
+class BottleShelf():
     def __init__(self):
-        self._bottles = []
+        self._bottles = list()
 
     def add_bottle(self, bottle):
         self._bottles.append(bottle)
 
-    def add_bottles(self, bottles):
-        for bottle in bottles:
-            self._bottles.append(bottle)
-
     def remove_bottle(self, bottle):
         self._bottles.remove(bottle)
 
-    def find_by_name(self, bottle_name):
+    def find_bottle(self, name):
         for bottle in self._bottles:
-            if bottle._name.lower() == bottle_name.lower():
+            if bottle._name.lower() == name.lower():
                 return bottle
         return None
 
     def to_string(self):
-        returned_string = "|‾‾‾‾‾‾‾‾‾‾‾‾|‾‾‾‾|‾‾‾‾‾‾‾‾|‾‾‾‾‾‾‾‾‾‾‾‾‾‾|‾‾‾‾‾|‾‾‾‾‾|\n"
-        returned_string += "|    NAME    | l. |  TYPE  | MANUFACTURER | PRF | PRC |\n"
+        out =  "|‾‾‾‾‾‾‾‾‾‾‾‾|‾‾‾‾‾‾‾‾|‾‾‾‾‾‾‾‾‾‾|‾‾‾‾‾‾‾‾‾‾‾‾|‾‾‾‾‾‾‾|\n"
+        out += "|    NAME    | VOLUME |   TYPE   |   VENDOR   | PROOF |\n"
+        out += "|____________|________|__________|____________|_______|\n"
 
         for bottle in self._bottles:
-            returned_string += bottle.to_string() + "\n"
+            out += bottle.to_string() + "\n"
 
-        returned_string += "|____________|____|________|______________|_____|_____|\n"
-        return returned_string
+        out += "|____________|________|__________|____________|_______|\n"
+        return out
+
+    def to_rich_table(self):
+        table = Table()
+        table.add_column("Name", justify="right", style="cyan", no_wrap=True)
+        table.add_column("Volume", style="magenta")
+        table.add_column("Type", justify="right", style="green")
+        table.add_column("Vendor", justify="right", style="white")
+        table.add_column("Proof", justify="right", style="red")
+
+        for bottle in self._bottles:
+            table.add_row(*(bottle.to_list()))
+        
+        return table
+        
 
     def seed(self):
-        self.add_bottle(Bottle("Jack Daniels", 0.7, "whiskey", "Brown-Borman", 42, 20))
-        self.add_bottle(Bottle("Jaeger", 0.5, "liquor", "Wolfenbuttel", 37, 14))
-        self.add_bottle(Bottle("Slivovica", 1, "spirit", "Dedko", 72, 10))
+        self.add_bottle(Bottle("Jack Danie", 0.7, "whiskey", "Foreman", 42))
+        self.add_bottle(Bottle("Jeager", 0.5, "liquor", "Wolfenbutt", 37))
+        self.add_bottle(Bottle("Slivovica", 1, "spirit", "Dedko", 72))
+        self.add_bottle(Bottle("Kofola", 1.5, "s. drink", "kofokofo", 72))
 
-    def welcome(self):
-        print("\nWelcome to Bottle Shelf.\n")
-        print("Please make a choice: ")
-        self.command_list()
+def welcome(console):
+    console.rule("[bold red]Welcome to Bottle Shelf", align="center")
+    print("")
+    console.print(" [cyan bold]1. [white]List content")
+    console.print(" [cyan bold]2. [white]Add bottle")
+    console.print(" [cyan bold]3. [white]Remove bottle")
+    console.print(" [cyan bold]4. [white]Find bottle")
+    console.print(" [cyan bold]q. [white]Exit")
+    console.print(" [bold red]Please make a choice: ")
 
-    def command_list(self):
-        print(" 1. List content ")
-        print(" 2. Add a bottle ")
-        print(" 3. Remove a bottle ")
-        print(" 4. Find a bottle ")
-        print(" q. Exit ")
+def menu(shelf, console):
+    while True:
+        welcome(console)
+        choice = input()
 
-    def menu(self):
+        if choice[0] == "1":
+            # print(shelf.to_string())
+            console.print(shelf.to_rich_table())
+            
+        elif choice[0] == "2":
+            name = input("Enter bottle name: ")
+            volume = input("Enter volume in litres: ")
+            volume = float(volume)
+            content_type = input("Enter type: ")
+            vendor = input("Enter vendor: ")
+            proof = input("Enter proof in %: ")
+            proof = int(proof)
+            shelf.add_bottle(Bottle(name, volume, content_type, vendor, proof))
 
-        self.welcome()
-
-        while True:
-
-            choice = input("Input: ").strip()
-
-            if not choice:
-                continue
-
-            c = choice[0].lower()
-
-            if c == "1":
-                print(self.to_string())
-
-            elif c == "2":
-                name = (input("Enter bottle name: "))[:12]
-                volume = str(int(input("Enter volume (l): ")))[:4]
-                content_type = (input("Enter alc. type: "))[:8]
-                manufacturer = (input("Enter manufacturer: "))[:14]
-                proof = str(int(input("Enter proof/alc.%: ")))[:5]
-                price = str(float(input("Enter price (€): ")))[:5]
-
-                self.add_bottle(Bottle(name, volume, content_type, manufacturer, proof, price))
-
-            elif c == "3":
-                name = input("Enter bottle name: ")
-                bottle = self.find_by_name(name)
-                if bottle is not None:
-                    self.remove_bottle(bottle)
-                    print(f"Bottle {name.title()} has been removed")
-                else:
-                    print(f"No bottle with the name {name.title()} has been found in the shelf")
-
-            elif c == "4":
-                name = input("Enter bottle name: ")
-                bottle = self.find_by_name(name)
-                if bottle is not None:
-                    print(bottle.to_string())
-                else:
-                    print(f"No bottle with the name {name.title()} has been found in the shelf")
-
-            elif c == "q":
-                print("Exiting program...")
-                exit(0)
-
+        elif choice[0] == "3":
+            name = input("Enter bottle name to find: ")
+            bottle = shelf.find_bottle(name)
+            if bottle != None:
+                shelf.remove_bottle(bottle)
+                print("Bottle has been removed.")
             else:
-                print("Unknown command! Use one of the following commands: ")
-                self.command_list()
+                print("Bottle not found!!! Nothing to remove.")
 
-            input("\nPress anything + enter to continue!")
+        elif choice[0] == "4":
+            name = input("Enter bottle name to find: ")
+            bottle = shelf.find_bottle(name)
+            if bottle != None:
+                print(bottle.to_string())
+            else:
+                print("Bottle not found!!!")
 
-            os.system("cls")
-            self.command_list()
+        elif choice[0] == "q":
+            print("Exitting....")
+            exit(0)
 
+        else:
+            print("Unknown choice. Try again.")
+
+        input("Press any key to continue...")
+        os.system("cls")
+
+app = Flask(__name__)
+
+@app.route("/api/v1")
+def main_endpoint():
+    return "Hello World from Flask API."
+
+@app.route("/api/v1/bottles")
+def bottles_endpoint():
+    return [bottle.serialize() for bottle in shelf._bottles]
+    
+@app.route("/api/v1/bottles/<int:id>")
+def bottle_endpoint(id):
+
+    for bottle in shelf._bottles:
+        if bottle._id == id:
+            return bottle.serialize()
+    
+    return {"error": "Bottle not found"}, 404
+
+@app.route("/api/v1/bottles/<int:id>", methods=["DELETE"])
+def delete_bottle_endpoint(id):
+
+    for bottle in shelf._bottles:
+        if bottle._id == id:
+            deleted_bottle = bottle.serialize()
+            shelf.remove_bottle(bottle)
+            return {"deleted_bottle": deleted_bottle}
+
+    return {"error": "Bottle not found"}, 404
+
+@app.route("/api/v1/bottles", methods=["POST"])
+def add_bottle_endpoint():
+
+    bottle_json = request.get_json()
+
+    if bottle_json == None:
+        return {"error": "No JSON data provided"}, 400
+
+    if (
+        bottle_json.get("name") == None or 
+        bottle_json.get("volume") == None or 
+        bottle_json.get("type") == None or 
+        bottle_json.get("vendor") == None or 
+        bottle_json.get("proof") == None
+        ):
+        return {"error": "Missing required fields"}, 400
+    
+    bottle = Bottle(
+        bottle_json["name"],
+        bottle_json["volume"],
+        bottle_json["type"],
+        bottle_json["vendor"],
+        bottle_json["proof"]
+    )
+
+    shelf.add_bottle(bottle)
+
+    return bottle.serialize(), 201
+    
+shelf = BottleShelf()
+shelf.seed()
 
 if __name__ == "__main__":
-    shelf = BottleShelf()
-    shelf.seed()
-    shelf.menu()
+    app.run(host="0.0.0.0", port=5000)
